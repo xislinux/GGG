@@ -25,107 +25,56 @@ jobs:
       - name: Download PaperMC 1.21.5 JAR
         run: |
           cd server
-          echo "Downloading Paper 1.21.5..."
           curl -L -o paper.jar "https://fill-data.papermc.io/v1/objects/2ae6ae22adf417699746e0f89fc2ef6cb6ee050a5f6608cee58f0535d60b509e/paper-1.21.5-114.jar"
-          if [ ! -f paper.jar ] || [ ! -s paper.jar ]; then
-            echo "ERROR: Paper download failed"
-            exit 1
-          fi
-          echo "Paper downloaded successfully"
 
       - name: Download SlimeFun
         run: |
           cd server
           mkdir -p plugins
-          echo "Downloading SlimeFun..."
           curl -L -o plugins/SlimeFun.jar "https://github.com/Slimefun/Slimefun4/releases/latest/download/Slimefun-Dev.jar"
-          if [ ! -f plugins/SlimeFun.jar ] || [ ! -s plugins/SlimeFun.jar ]; then
-            echo "ERROR: SlimeFun download failed"
-            exit 1
-          fi
-          echo "SlimeFun downloaded successfully"
 
-      - name: Run server once to generate files
+      - name: Run server once
         run: |
           cd server
           echo "eula=false" > eula.txt
-          echo "Running server once (expected to fail)..."
           java -jar paper.jar --nogui || true
-          echo "Server run completed"
 
-      - name: Accept Minecraft EULA
+      - name: Accept EULA
         run: |
           cd server
           sed -i 's/eula=false/eula=true/' eula.txt
-          echo "EULA accepted"
 
       - name: Zip the server directory
-        run: |
-          echo "Zipping server directory..."
-          zip -r papermc-1.21.5-server.zip server/
-          echo "Original zip size: $(du -h papermc-1.21.5-server.zip | cut -f1)"
+        run: zip -r papermc-1.21.5-server.zip server/
 
-      - name: Split the zip into 90MB chunks
+      - name: Split the zip file
         run: |
-          echo "Splitting zip into 90MB chunks..."
-          # Split into 90MB files (safe under GitHub's 100MB limit)
           split -b 90M papermc-1.21.5-server.zip papermc-server.part-
-          
-          # Count how many parts were created
-          part_count=$(ls papermc-server.part-* 2>/dev/null | wc -l)
-          echo "Created $part_count parts"
-          
-          # List the parts with sizes
-          ls -lh papermc-server.part-* || echo "No parts found"
-          
-          # Create a helper script to reassemble
-          cat > reassemble.sh << 'EOF'
-#!/bin/bash
-echo "Reassembling PaperMC server from split parts..."
-cat papermc-server.part-* > papermc-1.21.5-server.zip
-echo "Done! File: papermc-1.21.5-server.zip"
-echo "Run: unzip papermc-1.21.5-server.zip"
-EOF
+          rm papermc-1.21.5-server.zip
+          printf '#!/bin/bash\n' > reassemble.sh
+          printf 'cat papermc-server.part-* > papermc-1.21.5-server.zip\n' >> reassemble.sh
+          printf 'echo "Server reassembled: papermc-1.21.5-server.zip"\n' >> reassemble.sh
+          printf 'echo "Run: unzip papermc-1.21.5-server.zip"\n' >> reassemble.sh
           chmod +x reassemble.sh
-          
-          # Remove the original large zip
-          rm -f papermc-1.21.5-server.zip
-          echo "Original zip removed, keeping split parts"
 
-      - name: Push split files to repository
+      - name: Push split files
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          
-          # Add all split parts and the reassemble script
-          git add papermc-server.part-* reassemble.sh 2>/dev/null || echo "No files to add"
-          
-          # Commit and push
-          git commit -m "Add split PaperMC 1.21.5 server with SlimeFun [skip ci]" || echo "No changes to commit"
+          git add papermc-server.part-* reassemble.sh
+          git commit -m "Add split PaperMC server [skip ci]" || echo "No changes to commit"
           git push
-          
-          echo "Successfully pushed all split parts to repository!"
 
       - name: Display download instructions
         run: |
           echo "========================================="
-          echo "✅ BUILD COMPLETE!"
+          echo "Build complete!"
           echo "========================================="
-          echo "To download and reassemble the server:"
+          echo "To reassemble the server after git pull:"
+          echo "  ./reassemble.sh"
           echo ""
-          echo "1. Pull the latest changes:"
-          echo "   git pull"
-          echo ""
-          echo "2. Run the reassemble script:"
-          echo "   ./reassemble.sh"
-          echo ""
-          echo "   OR manually:"
-          echo "   cat papermc-server.part-* > papermc-1.21.5-server.zip"
-          echo ""
-          echo "3. Unzip the server:"
-          echo "   unzip papermc-1.21.5-server.zip"
-          echo ""
-          echo "4. Run the server:"
-          echo "   cd server"
-          echo "   java -jar paper.jar"
-          echo "========================================="
+          echo "Or manually:"
+          echo "  cat papermc-server.part-* > papermc-1.21.5-server.zip"
+          echo "  unzip papermc-1.21.5-server.zip"
+          echo "  cd server"
+          echo "  java -jar paper.jar"
