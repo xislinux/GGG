@@ -1,0 +1,33 @@
+name: Build Server
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+      - run: |
+          mkdir -p server
+          cd server
+          curl -L -o paper.jar "https://api.papermc.io/v2/projects/paper/versions/1.21.5/builds/114/downloads/paper-1.21.5-114.jar"
+          mkdir -p plugins
+          curl -L -o plugins/SlimeFun.jar "https://blob.build/api/build/Slimefun4/latest/download"
+          echo "eula=true" > eula.txt
+          java -jar paper.jar --nogui || true
+      - run: |
+          zip -r server.zip server/
+          split -b 90M server.zip part-
+          rm server.zip
+          echo 'cat part-* > server.zip' > rebuild.sh
+          chmod +x rebuild.sh
+      - run: |
+          git config user.name "bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add part-* rebuild.sh
+          git commit -m "Add server" || exit 0
+          git push
